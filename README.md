@@ -62,6 +62,23 @@ vtt2txt --help
 vtt2txt --version
 ```
 
+## Batch Processing
+
+Process multiple files at once using bash:
+
+```bash
+# Process all .vtt files in parallel
+for f in *.vtt; do vtt2txt "$f" & done; wait
+
+# Controlled parallelism (4 at a time)
+ls *.vtt | xargs -P 4 -I {} vtt2txt {}
+
+# Using GNU parallel (if installed)
+parallel vtt2txt ::: *.vtt
+```
+
+Each file automatically outputs to its corresponding `.txt` file (e.g., `meeting.vtt` → `meeting.txt`).
+
 ## Output Format
 
 ```
