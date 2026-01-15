@@ -1,0 +1,30 @@
+# VTT files
+*.vtt
+
+# Output/data files
+output.txt
+*.txt
+
+# Zone Identifier files
+*:Zone.Identifier
+
+# Go build artifacts
+vtt2txt
+vtt2txt-*
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Go workspace file
+go.work
+
+# IDE/tool directories
+.claude/
