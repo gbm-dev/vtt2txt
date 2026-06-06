@@ -21,43 +21,72 @@ func main() {
 	}
 }
 
-func run() error {
-	// Parse arguments
-	if len(os.Args) < 2 {
-		printHelp()
-		return nil
+// action enumerates what the program was asked to do based on its arguments.
+type action int
+
+const (
+	actionConvert action = iota
+	actionHelp
+	actionVersion
+)
+
+// plan is the resolved intent derived from command-line arguments.
+type plan struct {
+	action     action
+	inputPath  string
+	outputPath string
+	useStdout  bool
+}
+
+// parseArgs resolves command-line arguments (excluding the program name) into a
+// plan. outputPiped reports whether stdout is redirected/piped, which decides
+// whether a single-argument invocation writes to stdout or to an auto-named file.
+func parseArgs(args []string, outputPiped bool) (plan, error) {
+	if len(args) == 0 {
+		return plan{action: actionHelp}, nil
 	}
 
-	// Handle flags
-	switch os.Args[1] {
+	switch args[0] {
 	case "-h", "--help", "help":
+		return plan{action: actionHelp}, nil
+	case "-v", "--version", "version":
+		return plan{action: actionVersion}, nil
+	}
+
+	switch len(args) {
+	case 1:
+		p := plan{action: actionConvert, inputPath: args[0]}
+		if outputPiped {
+			p.useStdout = true
+		} else {
+			p.outputPath = strings.TrimSuffix(args[0], filepath.Ext(args[0])) + ".txt"
+		}
+		return p, nil
+	case 2:
+		return plan{action: actionConvert, inputPath: args[0], outputPath: args[1]}, nil
+	default:
+		return plan{}, fmt.Errorf("incorrect number of arguments\n\nUsage: vtt2txt <input.vtt> [output.txt]\n\nRun 'vtt2txt --help' for more information")
+	}
+}
+
+func run() error {
+	pl, err := parseArgs(os.Args[1:], isOutputPiped())
+	if err != nil {
+		return err
+	}
+
+	switch pl.action {
+	case actionHelp:
 		printHelp()
 		return nil
-	case "-v", "--version", "version":
+	case actionVersion:
 		fmt.Printf("vtt2txt version %s\n", version)
 		return nil
 	}
 
-	// Determine input and output
-	var inputPath, outputPath string
-	var useStdout bool
-
-	if len(os.Args) == 2 {
-		// Single argument: check if stdout is piped
-		inputPath = os.Args[1]
-		if isOutputPiped() {
-			useStdout = true
-		} else {
-			// Auto-generate output filename
-			outputPath = strings.TrimSuffix(inputPath, filepath.Ext(inputPath)) + ".txt"
-		}
-	} else if len(os.Args) == 3 {
-		// Two arguments: explicit output file
-		inputPath = os.Args[1]
-		outputPath = os.Args[2]
-	} else {
-		return fmt.Errorf("incorrect number of arguments\n\nUsage: vtt2txt <input.vtt> [output.txt]\n\nRun 'vtt2txt --help' for more information")
-	}
+	inputPath := pl.inputPath
+	outputPath := pl.outputPath
+	useStdout := pl.useStdout
 
 	// Open input file
 	inFile, err := os.Open(inputPath)

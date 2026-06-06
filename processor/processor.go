@@ -33,7 +33,10 @@ func (p *Processor) sortByTimestamp() []parser.Cue {
 	sorted := make([]parser.Cue, len(p.cues))
 	copy(sorted, p.cues)
 
-	sort.Slice(sorted, func(i, j int) bool {
+	// Use a stable sort so that cues sharing the same start timestamp (timestamps
+	// are only second-precise, so same-second cues compare equal) retain their
+	// original file order instead of being reordered non-deterministically.
+	sort.SliceStable(sorted, func(i, j int) bool {
 		return sorted[i].Start.ToMilliseconds() < sorted[j].Start.ToMilliseconds()
 	})
 

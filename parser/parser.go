@@ -11,8 +11,10 @@ import (
 )
 
 var (
-	// Matches: "00:00:03.768 --> 00:00:10.711"
-	timestampRegex = regexp.MustCompile(`^(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})$`)
+	// Matches: "00:00:03.768 --> 00:00:10.711" with optional trailing cue settings
+	// (e.g. "align:start position:50%"), which are valid WebVTT and must not cause
+	// the cue to be dropped.
+	timestampRegex = regexp.MustCompile(`^(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})(?:\s+.*)?$`)
 
 	// Matches UUID-style cue IDs to skip
 	cueIDRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/\d+-\d+$`)
