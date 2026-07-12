@@ -6,11 +6,13 @@ A Go tool that converts WebVTT (.vtt) subtitle files to simplified text format, 
 
 - Removes WEBVTT header and UUID metadata
 - Extracts speaker names from voice tags
+- Strips inline styling and timestamp tags (`<c.color>`, `<00:00:03.000>`, ...)
 - Simplifies timestamps (HH:MM:SS format, no milliseconds)
 - Combines consecutive entries from the same speaker
 - Sorts cues by timestamp (handles overlapping times)
 - Decodes HTML entities
-- Support for stdin/stdout piping
+- Warns (with line numbers) about unparseable cue timing lines instead of silently dropping them
+- Support for stdin/stdout piping (`-` as input and/or output)
 
 ## Quick Start
 
@@ -54,6 +56,13 @@ vtt2txt recording.vtt transcript.txt
 
 # Pipe to another command
 vtt2txt recording.vtt | less
+
+# Read from stdin ("-" as input; output goes to stdout)
+cat recording.vtt | vtt2txt -
+vtt2txt - transcript.txt < recording.vtt
+
+# Force output to stdout ("-" as output)
+vtt2txt recording.vtt -
 
 # Show help
 vtt2txt --help

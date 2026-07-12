@@ -75,6 +75,18 @@ func TestOutputDashForcesStdout(t *testing.T) {
 	}
 }
 
+func TestVersionFlag(t *testing.T) {
+	bin := buildBinary(t)
+	out, err := exec.Command(bin, "--version").CombinedOutput()
+	if err != nil {
+		t.Fatalf("vtt2txt --version failed: %v\n%s", err, out)
+	}
+	want := "vtt2txt version 1.0.3\n"
+	if string(out) != want {
+		t.Errorf("version output = %q, want %q", out, want)
+	}
+}
+
 // TestReadmeExample pipes the README's documented example input through
 // the binary and asserts the README's documented output, byte for byte.
 func TestReadmeExample(t *testing.T) {
