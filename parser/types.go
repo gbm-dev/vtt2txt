@@ -16,7 +16,8 @@ type Timestamp struct {
 	Millis  int
 }
 
-// ParseTimestamp parses a timestamp in "HH:MM:SS.mmm" format
+// ParseTimestamp parses a timestamp in "HH:MM:SS.mmm" or hourless
+// "MM:SS.mmm" format (hours default to 0, per the WebVTT spec).
 func ParseTimestamp(s string) (Timestamp, error) {
 	parts := strings.Split(s, ".")
 	if len(parts) > 2 {
@@ -33,6 +34,9 @@ func ParseTimestamp(s string) (Timestamp, error) {
 	}
 
 	timeParts := strings.Split(parts[0], ":")
+	if len(timeParts) == 2 {
+		timeParts = append([]string{"0"}, timeParts...)
+	}
 	if len(timeParts) != 3 {
 		return Timestamp{}, fmt.Errorf("invalid timestamp format: %s", s)
 	}

@@ -73,6 +73,11 @@ func run() error {
 		return fmt.Errorf("failed to parse VTT: %w", err)
 	}
 
+	warnings := p.Warnings()
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, "Warning:", w)
+	}
+
 	if len(cues) == 0 {
 		return fmt.Errorf("no cues found in input file")
 	}
@@ -105,8 +110,13 @@ func run() error {
 
 	// Only print success message to stderr if not using stdout (to avoid mixing output)
 	if !useStdout {
-		fmt.Fprintf(os.Stderr, "Successfully converted %d cues to %d speaker blocks\n",
-			len(cues), len(blocks))
+		if len(warnings) > 0 {
+			fmt.Fprintf(os.Stderr, "Converted %d cues to %d speaker blocks (%d cue lines dropped, see warnings above)\n",
+				len(cues), len(blocks), len(warnings))
+		} else {
+			fmt.Fprintf(os.Stderr, "Successfully converted %d cues to %d speaker blocks\n",
+				len(cues), len(blocks))
+		}
 		suggestInstallation()
 	}
 
@@ -175,8 +185,8 @@ func suggestInstallation() {
 
 		// Don't suggest if already in a standard location
 		if strings.HasPrefix(execDir, "/usr/local/bin") ||
-		   strings.HasPrefix(execDir, "/usr/bin") ||
-		   strings.Contains(os.Getenv("PATH"), execDir) {
+			strings.HasPrefix(execDir, "/usr/bin") ||
+			strings.Contains(os.Getenv("PATH"), execDir) {
 			return
 		}
 

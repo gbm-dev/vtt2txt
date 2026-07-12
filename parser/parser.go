@@ -5,14 +5,13 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"os"
 	"regexp"
 	"strings"
 )
 
 var (
-	// Matches: "00:00:03.768 --> 00:00:10.711"
-	timestampRegex = regexp.MustCompile(`^(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})$`)
+	// Matches: "00:00:03.768 --> 00:00:10.711" or hourless "00:03.768 --> 00:10.711"
+	timestampRegex = regexp.MustCompile(`^((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})$`)
 
 	// Matches UUID-style cue IDs to skip
 	cueIDRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/\d+-\d+$`)
@@ -23,8 +22,9 @@ var (
 
 // Parser handles VTT file parsing
 type Parser struct {
-	scanner *bufio.Scanner
-	lineNum int
+	scanner  *bufio.Scanner
+	lineNum  int
+	warnings []string
 }
 
 // NewParser creates a new VTT parser
@@ -35,10 +35,15 @@ func NewParser(r io.Reader) *Parser {
 	}
 }
 
+// Warnings returns per-line diagnostics for cue timing lines that could
+// not be parsed (and were therefore dropped) during the last Parse.
+func (p *Parser) Warnings() []string {
+	return p.warnings
+}
+
 // Parse reads and parses the entire VTT file
 func (p *Parser) Parse() ([]Cue, error) {
 	var cues []Cue
-	var warnings []string
 
 	// Skip WEBVTT header
 	if !p.nextLine() {
@@ -67,16 +72,15 @@ func (p *Parser) Parse() ([]Cue, error) {
 		if timestampRegex.MatchString(line) {
 			cue, err := p.parseCue(line)
 			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("Line %d: %v", p.lineNum, err))
+				p.warnings = append(p.warnings, fmt.Sprintf("Line %d: %v", p.lineNum, err))
 				continue
 			}
 			cues = append(cues, *cue)
+		} else if strings.Contains(line, "-->") {
+			// Looks like a cue timing line but doesn't parse: warn
+			// instead of silently dropping the cue.
+			p.warnings = append(p.warnings, fmt.Sprintf("Line %d: unparseable cue timing line: %s", p.lineNum, line))
 		}
-	}
-
-	// Print warnings to stderr
-	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, "Warning:", w)
 	}
 
 	if err := p.scanner.Err(); err != nil {

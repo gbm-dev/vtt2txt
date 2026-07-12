@@ -11,6 +11,7 @@ func TestParseTimestampMilliseconds(t *testing.T) {
 		{"millis preserved", "00:00:12.900", 12900},
 		{"millis with hours", "01:02:03.045", 3723045},
 		{"zero millis", "00:00:05.000", 5000},
+		{"hourless form", "05:30.250", 330250},
 	}
 
 	for _, tt := range tests {
