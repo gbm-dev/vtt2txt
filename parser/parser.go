@@ -13,9 +13,6 @@ var (
 	// Matches: "00:00:03.768 --> 00:00:10.711" or hourless "00:03.768 --> 00:10.711"
 	timestampRegex = regexp.MustCompile(`^((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})$`)
 
-	// Matches UUID-style cue IDs to skip
-	cueIDRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/\d+-\d+$`)
-
 	// Matches a voice tag anywhere in the cue text, with optional class
 	// annotations: "<v Speaker Name>" or "<v.loud Speaker Name>"
 	voiceTagRegex = regexp.MustCompile(`<v(?:\.[^ \t>]*)?[ \t]+([^>]+)>`)
@@ -67,12 +64,8 @@ func (p *Parser) Parse() ([]Cue, error) {
 			continue
 		}
 
-		// Skip UUID-style cue identifiers
-		if cueIDRegex.MatchString(line) {
-			continue
-		}
-
-		// Check if this is a timestamp line
+		// Check if this is a timestamp line; anything else (cue
+		// identifiers, NOTE blocks, etc.) falls through and is skipped
 		if timestampRegex.MatchString(line) {
 			cue, err := p.parseCue(line)
 			if err != nil {

@@ -30,6 +30,51 @@ func TestParseHourlessTimestamps(t *testing.T) {
 	}
 }
 
+func TestParseSkipsCueIdentifierLines(t *testing.T) {
+	// The README's documented example, plus a UUID-style identifier of the
+	// exact shape Teams emits. Identifier lines must not affect the cues.
+	input := `WEBVTT
+
+uuid-identifier-123/0
+00:00:10.500 --> 00:00:15.750
+<v John Doe>Hello everyone, welcome to the meeting.</v>
+
+uuid-identifier-123/1
+00:00:15.750 --> 00:00:20.100
+<v John Doe>Today we'll discuss the project timeline.</v>
+
+e5c8d5a1-2f3b-4c6d-8e9f-0a1b2c3d4e5f/2-1
+00:00:20.100 --> 00:00:22.000
+<v Jane Roe>Thanks John.</v>
+`
+	p := NewParser(strings.NewReader(input))
+	cues, err := p.Parse()
+	if err != nil {
+		t.Fatalf("Parse() error: %v", err)
+	}
+	if len(cues) != 3 {
+		t.Fatalf("got %d cues, want 3", len(cues))
+	}
+	if warnings := p.Warnings(); len(warnings) != 0 {
+		t.Errorf("got warnings %v, want none", warnings)
+	}
+
+	wantTexts := []string{
+		"Hello everyone, welcome to the meeting.",
+		"Today we'll discuss the project timeline.",
+		"Thanks John.",
+	}
+	wantSpeakers := []string{"John Doe", "John Doe", "Jane Roe"}
+	for i := range cues {
+		if cues[i].Speaker != wantSpeakers[i] {
+			t.Errorf("cues[%d].Speaker = %q, want %q", i, cues[i].Speaker, wantSpeakers[i])
+		}
+		if cues[i].Text != wantTexts[i] {
+			t.Errorf("cues[%d].Text = %q, want %q", i, cues[i].Text, wantTexts[i])
+		}
+	}
+}
+
 func TestParseCueTagHandling(t *testing.T) {
 	tests := []struct {
 		name        string

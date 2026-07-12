@@ -75,6 +75,38 @@ func TestOutputDashForcesStdout(t *testing.T) {
 	}
 }
 
+// TestReadmeExample pipes the README's documented example input through
+// the binary and asserts the README's documented output, byte for byte.
+func TestReadmeExample(t *testing.T) {
+	input := `WEBVTT
+
+uuid-identifier-123/0
+00:00:10.500 --> 00:00:15.750
+<v John Doe>Hello everyone, welcome to the meeting.</v>
+
+uuid-identifier-123/1
+00:00:15.750 --> 00:00:20.100
+<v John Doe>Today we'll discuss the project timeline.</v>
+`
+	want := `John Doe (00:00:10 - 00:00:20):
+Hello everyone, welcome to the meeting. Today we'll discuss the project timeline.
+`
+
+	bin := buildBinary(t)
+	cmd := exec.Command(bin, "-")
+	cmd.Stdin = strings.NewReader(input)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("vtt2txt - failed: %v\nstderr: %s", err, stderr.String())
+	}
+	if got := stdout.String(); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
 func TestStdinDashWithOutputFile(t *testing.T) {
 	bin := buildBinary(t)
 

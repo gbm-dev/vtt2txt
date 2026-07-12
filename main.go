@@ -98,7 +98,6 @@ func run() error {
 
 	// Determine output destination
 	var outWriter io.Writer
-	var shouldClose bool
 
 	if useStdout {
 		outWriter = os.Stdout
@@ -109,7 +108,6 @@ func run() error {
 		}
 		defer outFile.Close()
 		outWriter = outFile
-		shouldClose = true
 	}
 
 	// Write output
@@ -129,8 +127,6 @@ func run() error {
 		}
 		suggestInstallation()
 	}
-
-	_ = shouldClose // Suppress unused variable warning
 
 	return nil
 }
