@@ -45,6 +45,8 @@ func (p *Parser) Warnings() []string {
 // Parse reads and parses the entire VTT file
 func (p *Parser) Parse() ([]Cue, error) {
 	var cues []Cue
+	// Warnings() reports only the last Parse; drop any earlier call's.
+	p.warnings = nil
 
 	// Skip WEBVTT header
 	if !p.nextLine() {

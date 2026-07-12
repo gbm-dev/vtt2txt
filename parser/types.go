@@ -26,8 +26,20 @@ func ParseTimestamp(s string) (Timestamp, error) {
 
 	millis := 0
 	if len(parts) == 2 {
-		m, err := strconv.Atoi(parts[1])
-		if err != nil || m < 0 || m > 999 {
+		frac := parts[1]
+		// .mmm is exactly three digits: a shorter fraction like ".5" would
+		// otherwise silently parse as 5ms instead of 500ms.
+		if len(frac) != 3 {
+			return Timestamp{}, fmt.Errorf("invalid milliseconds in timestamp: %s", s)
+		}
+		for _, r := range frac {
+			// Atoi alone would admit signed fractions like "+12".
+			if r < '0' || r > '9' {
+				return Timestamp{}, fmt.Errorf("invalid milliseconds in timestamp: %s", s)
+			}
+		}
+		m, err := strconv.Atoi(frac)
+		if err != nil {
 			return Timestamp{}, fmt.Errorf("invalid milliseconds in timestamp: %s", s)
 		}
 		millis = m

@@ -27,6 +27,35 @@ func TestParseTimestampMilliseconds(t *testing.T) {
 	}
 }
 
+func TestParseTimestampRejectsInvalid(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+	}{
+		{"minutes over 59", "00:60:00.000"},
+		{"seconds over 59", "00:00:60.000"},
+		{"negative minutes", "00:-1:00.000"},
+		{"one-digit fraction", "00:00:05.5"},
+		{"two-digit fraction", "00:00:05.55"},
+		{"four-digit fraction", "00:00:05.5555"},
+		{"non-digit fraction", "00:00:05.ab3"},
+		{"signed fraction", "00:00:05.+12"},
+		{"multiple dots", "00:00:05.1.2"},
+		{"too many colon fields", "01:02:03:04.000"},
+		{"missing minutes field", "05.000"},
+		{"non-numeric hours", "aa:00:00.000"},
+		{"empty string", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if ts, err := ParseTimestamp(tt.in); err == nil {
+				t.Errorf("ParseTimestamp(%q) = %+v, want error", tt.in, ts)
+			}
+		})
+	}
+}
+
 func TestTimestampStringOmitsMilliseconds(t *testing.T) {
 	tests := []struct {
 		name string

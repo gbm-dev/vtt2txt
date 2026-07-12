@@ -167,6 +167,22 @@ some text under it
 			wantInWarn:   "Line 6",
 		},
 		{
+			// Regex-shape-valid timing line whose timestamp is semantically
+			// invalid: timestampRegex matches but ParseTimestamp errors.
+			name: "semantically invalid timestamp warns with line number",
+			input: `WEBVTT
+
+00:99:00.000 --> 00:00:01.000
+<v Mallory>bad minutes</v>
+
+00:00:03.000 --> 00:00:04.000
+<v Bob>fine</v>
+`,
+			wantCues:     1,
+			wantWarnings: 1,
+			wantInWarn:   "Line 3: invalid start timestamp",
+		},
+		{
 			name: "well-formed file has no warnings",
 			input: `WEBVTT
 
@@ -196,5 +212,29 @@ some text under it
 				t.Errorf("warning %q does not contain %q", warnings[0], tt.wantInWarn)
 			}
 		})
+	}
+}
+
+func TestWarningsResetBetweenParseCalls(t *testing.T) {
+	input := `WEBVTT
+
+bogus --> not a timestamp
+`
+	p := NewParser(strings.NewReader(input))
+	if _, err := p.Parse(); err != nil {
+		t.Fatalf("first Parse() error: %v", err)
+	}
+	if got := p.Warnings(); len(got) != 1 {
+		t.Fatalf("first Parse: got %d warnings %v, want 1", len(got), got)
+	}
+
+	// The reader is exhausted, so the second Parse fails its header read.
+	if _, err := p.Parse(); err == nil {
+		t.Fatal("second Parse() on exhausted reader: got nil error, want error")
+	}
+	// Warnings() documents "during the last Parse": the first call's
+	// warnings must not leak into the second call's diagnostics.
+	if got := p.Warnings(); len(got) != 0 {
+		t.Errorf("second Parse: got warnings %v, want none", got)
 	}
 }
