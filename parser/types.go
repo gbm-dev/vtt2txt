@@ -6,37 +6,49 @@ import (
 	"strings"
 )
 
-// Timestamp represents a point in time with HH:MM:SS precision
+// Timestamp represents a point in time with millisecond precision.
+// String() intentionally renders only HH:MM:SS; Millis exists for
+// correct chronological sorting.
 type Timestamp struct {
 	Hours   int
 	Minutes int
 	Seconds int
+	Millis  int
 }
 
 // ParseTimestamp parses a timestamp in "HH:MM:SS.mmm" format
 func ParseTimestamp(s string) (Timestamp, error) {
-	// Remove milliseconds if present
 	parts := strings.Split(s, ".")
-	timeStr := parts[0]
+	if len(parts) > 2 {
+		return Timestamp{}, fmt.Errorf("invalid timestamp format: %s", s)
+	}
 
-	// Split into HH:MM:SS
-	timeParts := strings.Split(timeStr, ":")
+	millis := 0
+	if len(parts) == 2 {
+		m, err := strconv.Atoi(parts[1])
+		if err != nil || m < 0 || m > 999 {
+			return Timestamp{}, fmt.Errorf("invalid milliseconds in timestamp: %s", s)
+		}
+		millis = m
+	}
+
+	timeParts := strings.Split(parts[0], ":")
 	if len(timeParts) != 3 {
 		return Timestamp{}, fmt.Errorf("invalid timestamp format: %s", s)
 	}
 
 	hours, err := strconv.Atoi(timeParts[0])
-	if err != nil {
+	if err != nil || hours < 0 {
 		return Timestamp{}, fmt.Errorf("invalid hours in timestamp: %s", s)
 	}
 
 	minutes, err := strconv.Atoi(timeParts[1])
-	if err != nil {
+	if err != nil || minutes < 0 || minutes > 59 {
 		return Timestamp{}, fmt.Errorf("invalid minutes in timestamp: %s", s)
 	}
 
 	seconds, err := strconv.Atoi(timeParts[2])
-	if err != nil {
+	if err != nil || seconds < 0 || seconds > 59 {
 		return Timestamp{}, fmt.Errorf("invalid seconds in timestamp: %s", s)
 	}
 
@@ -44,17 +56,18 @@ func ParseTimestamp(s string) (Timestamp, error) {
 		Hours:   hours,
 		Minutes: minutes,
 		Seconds: seconds,
+		Millis:  millis,
 	}, nil
 }
 
-// String returns the timestamp in "HH:MM:SS" format
+// String returns the timestamp in "HH:MM:SS" format (milliseconds omitted)
 func (t Timestamp) String() string {
 	return fmt.Sprintf("%02d:%02d:%02d", t.Hours, t.Minutes, t.Seconds)
 }
 
 // ToMilliseconds converts the timestamp to total milliseconds for sorting
 func (t Timestamp) ToMilliseconds() int {
-	return (t.Hours*3600 + t.Minutes*60 + t.Seconds) * 1000
+	return (t.Hours*3600+t.Minutes*60+t.Seconds)*1000 + t.Millis
 }
 
 // Cue represents a single VTT cue entry
