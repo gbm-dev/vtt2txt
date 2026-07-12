@@ -16,8 +16,12 @@ var (
 	// Matches UUID-style cue IDs to skip
 	cueIDRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/\d+-\d+$`)
 
-	// Matches: "<v Speaker Name>text" or just the opening tag
-	speakerOpenRegex = regexp.MustCompile(`^<v\s+([^>]+)>(.*)$`)
+	// Matches a voice tag anywhere in the cue text, with optional class
+	// annotations: "<v Speaker Name>" or "<v.loud Speaker Name>"
+	voiceTagRegex = regexp.MustCompile(`<v(?:\.[^ \t>]*)?[ \t]+([^>]+)>`)
+
+	// Matches any VTT inline tag: <c.yellow>, </c>, <00:00:03.000>, <v ...>, </v>
+	vttTagRegex = regexp.MustCompile(`<[^>]*>`)
 )
 
 // Parser handles VTT file parsing
@@ -137,12 +141,14 @@ func (p *Parser) parseCue(timestampLine string) (*Cue, error) {
 
 	// Extract speaker and text
 	speaker, text := extractSpeakerAndText(textLines)
+
+	// Decode HTML entities (after tag stripping, so escaped brackets survive)
+	speaker = html.UnescapeString(speaker)
+	text = html.UnescapeString(text)
+
 	if speaker == "" {
 		speaker = "Unknown Speaker"
 	}
-
-	// Decode HTML entities
-	text = html.UnescapeString(text)
 
 	return &Cue{
 		Start:   start,
@@ -152,37 +158,17 @@ func (p *Parser) parseCue(timestampLine string) (*Cue, error) {
 	}, nil
 }
 
-// extractSpeakerAndText extracts speaker name from <v> tags and returns cleaned text
+// extractSpeakerAndText takes the speaker from the first voice tag found
+// anywhere in the cue and strips all VTT inline tags from the text.
+// Neither value is HTML-unescaped here: stripping must happen before
+// unescaping so literal &lt;...&gt; content survives.
 func extractSpeakerAndText(lines []string) (speaker, text string) {
-	if len(lines) == 0 {
-		return "", ""
-	}
-
-	// Join all lines into one string
 	fullText := strings.Join(lines, " ")
 
-	// Look for <v Speaker>text</v> pattern
-	matches := speakerOpenRegex.FindStringSubmatch(lines[0])
-	if len(matches) < 3 {
-		// No speaker tag found
-		return "", fullText
+	if matches := voiceTagRegex.FindStringSubmatch(fullText); matches != nil {
+		speaker = strings.TrimSpace(matches[1])
 	}
 
-	speaker = strings.TrimSpace(matches[1])
-
-	// Get text after speaker tag
-	textStart := matches[2]
-	if len(lines) > 1 {
-		// Multiline: join with the rest
-		fullText = textStart + " " + strings.Join(lines[1:], " ")
-	} else {
-		fullText = textStart
-	}
-
-	// Remove closing </v> tag
-	fullText = strings.TrimSpace(fullText)
-	fullText = strings.TrimSuffix(fullText, "</v>")
-	fullText = strings.TrimSpace(fullText)
-
-	return speaker, fullText
+	text = strings.TrimSpace(vttTagRegex.ReplaceAllString(fullText, ""))
+	return speaker, text
 }
