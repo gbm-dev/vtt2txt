@@ -116,15 +116,16 @@ func run() error {
 		return fmt.Errorf("failed to write output: %w", err)
 	}
 
-	// Only print success message to stderr if not using stdout (to avoid mixing output)
+	// Dropped cues are reported in both modes: stderr never corrupts a
+	// piped stdout transcript, and silence would hide data loss.
+	if len(warnings) > 0 {
+		fmt.Fprintf(os.Stderr, "%d cue lines dropped, see warnings above\n", len(warnings))
+	}
+
+	// The success message stays file-mode-only
 	if !useStdout {
-		if len(warnings) > 0 {
-			fmt.Fprintf(os.Stderr, "Converted %d cues to %d speaker blocks (%d cue lines dropped, see warnings above)\n",
-				len(cues), len(blocks), len(warnings))
-		} else {
-			fmt.Fprintf(os.Stderr, "Successfully converted %d cues to %d speaker blocks\n",
-				len(cues), len(blocks))
-		}
+		fmt.Fprintf(os.Stderr, "Successfully converted %d cues to %d speaker blocks\n",
+			len(cues), len(blocks))
 		suggestInstallation()
 	}
 

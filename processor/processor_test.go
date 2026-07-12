@@ -1,6 +1,7 @@
 package processor
 
 import (
+	"fmt"
 	"testing"
 	"vtt2txt/parser"
 )
@@ -59,6 +60,48 @@ func TestProcessSortOrder(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestProcessSortStabilityWithDuplicateKeys guards the sort.SliceStable in
+// sortByTimestamp with an input large enough to matter: a handful of equal
+// keys stays stable under sort.Slice too (pdqsort falls back to insertion
+// sort below its partitioning threshold), so a small test cannot catch a
+// regression to the unstable sort. 90 cues cycling through 3 duplicate-heavy
+// keys force real partitioning, which scrambles equal keys under sort.Slice.
+func TestProcessSortStabilityWithDuplicateKeys(t *testing.T) {
+	const n = 90
+	cues := make([]parser.Cue, n)
+	for i := range cues {
+		// Start keys cycle 0s, 1s, 2s — 30 duplicates of each, interleaved.
+		start := mustTimestamp(t, fmt.Sprintf("00:00:0%d.000", i%3))
+		end := mustTimestamp(t, fmt.Sprintf("00:00:0%d.500", i%3))
+		cues[i] = parser.Cue{
+			Start: start,
+			End:   end,
+			// Unique speakers prevent grouping, so blocks mirror sort order.
+			Speaker: fmt.Sprintf("S%02d", i),
+			// Sequence tag makes stability violations visible in the output.
+			Text: fmt.Sprintf("seq-%02d", i),
+		}
+	}
+
+	// Stable sort by key: all key-0 cues in input order, then key-1, then key-2.
+	var wantTexts []string
+	for key := 0; key < 3; key++ {
+		for i := key; i < n; i += 3 {
+			wantTexts = append(wantTexts, fmt.Sprintf("seq-%02d", i))
+		}
+	}
+
+	blocks := NewProcessor(cues).Process()
+	if len(blocks) != n {
+		t.Fatalf("got %d blocks, want %d", len(blocks), n)
+	}
+	for i, want := range wantTexts {
+		if blocks[i].Text != want {
+			t.Errorf("blocks[%d].Text = %q, want %q (equal-key input order not preserved)", i, blocks[i].Text, want)
+		}
 	}
 }
 

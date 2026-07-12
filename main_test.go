@@ -75,6 +75,66 @@ func TestOutputDashForcesStdout(t *testing.T) {
 	}
 }
 
+// malformedVTT is integrationVTT with one unparseable timing line whose cue
+// gets dropped; the transcript output must be unaffected.
+const malformedVTT = `WEBVTT
+
+00:00:10.500 --> 00:00:15.750
+<v John Doe>Hello everyone, welcome to the meeting.</v>
+
+bogus --> not a timestamp
+this cue is dropped
+
+00:00:15.750 --> 00:00:20.100
+<v John Doe>Today we'll discuss the project timeline.</v>
+`
+
+func TestDroppedCueCountReportedOnStderr(t *testing.T) {
+	bin := buildBinary(t)
+
+	t.Run("stdout mode keeps stdout clean and reports drops on stderr", func(t *testing.T) {
+		cmd := exec.Command(bin, "-")
+		cmd.Stdin = strings.NewReader(malformedVTT)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("vtt2txt - failed: %v\nstderr: %s", err, stderr.String())
+		}
+		if got := stdout.String(); got != integrationWant {
+			t.Errorf("stdout = %q, want %q", got, integrationWant)
+		}
+		if !strings.Contains(stderr.String(), "1 cue lines dropped") {
+			t.Errorf("stderr = %q, want it to contain the dropped-cue count", stderr.String())
+		}
+	})
+
+	t.Run("file mode reports drops on stderr", func(t *testing.T) {
+		dir := t.TempDir()
+		outputPath := filepath.Join(dir, "transcript.txt")
+
+		cmd := exec.Command(bin, "-", outputPath)
+		cmd.Stdin = strings.NewReader(malformedVTT)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("vtt2txt - %s failed: %v\nstderr: %s", outputPath, err, stderr.String())
+		}
+		got, err := os.ReadFile(outputPath)
+		if err != nil {
+			t.Fatalf("reading output file: %v", err)
+		}
+		if string(got) != integrationWant {
+			t.Errorf("output file = %q, want %q", got, integrationWant)
+		}
+		if !strings.Contains(stderr.String(), "1 cue lines dropped") {
+			t.Errorf("stderr = %q, want it to contain the dropped-cue count", stderr.String())
+		}
+	})
+}
+
 func TestVersionFlag(t *testing.T) {
 	bin := buildBinary(t)
 	out, err := exec.Command(bin, "--version").CombinedOutput()
