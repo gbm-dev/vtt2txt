@@ -12,7 +12,7 @@ import (
 	"vtt2txt/writer"
 )
 
-const version = "1.0.2"
+const version = "1.0.3"
 
 func main() {
 	if err := run(); err != nil {
@@ -43,34 +43,49 @@ func run() error {
 	var useStdout bool
 
 	if len(os.Args) == 2 {
-		// Single argument: check if stdout is piped
 		inputPath = os.Args[1]
-		if isOutputPiped() {
+		if inputPath == "-" || isOutputPiped() {
+			// Stdin input has no filename to derive an output from
 			useStdout = true
 		} else {
 			// Auto-generate output filename
 			outputPath = strings.TrimSuffix(inputPath, filepath.Ext(inputPath)) + ".txt"
 		}
 	} else if len(os.Args) == 3 {
-		// Two arguments: explicit output file
+		// Two arguments: explicit output file ("-" forces stdout)
 		inputPath = os.Args[1]
 		outputPath = os.Args[2]
+		if outputPath == "-" {
+			useStdout = true
+			outputPath = ""
+		}
 	} else {
-		return fmt.Errorf("incorrect number of arguments\n\nUsage: vtt2txt <input.vtt> [output.txt]\n\nRun 'vtt2txt --help' for more information")
+		return fmt.Errorf("incorrect number of arguments\n\nUsage: vtt2txt <input.vtt|-> [output.txt|-]\n\nRun 'vtt2txt --help' for more information")
 	}
 
-	// Open input file
-	inFile, err := os.Open(inputPath)
-	if err != nil {
-		return fmt.Errorf("failed to open input file: %w", err)
+	// Open input: "-" reads from stdin
+	var input io.Reader
+	if inputPath == "-" {
+		input = os.Stdin
+	} else {
+		inFile, err := os.Open(inputPath)
+		if err != nil {
+			return fmt.Errorf("failed to open input file: %w", err)
+		}
+		defer inFile.Close()
+		input = inFile
 	}
-	defer inFile.Close()
 
 	// Parse VTT
-	p := parser.NewParser(inFile)
+	p := parser.NewParser(input)
 	cues, err := p.Parse()
 	if err != nil {
 		return fmt.Errorf("failed to parse VTT: %w", err)
+	}
+
+	warnings := p.Warnings()
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, "Warning:", w)
 	}
 
 	if len(cues) == 0 {
@@ -83,7 +98,6 @@ func run() error {
 
 	// Determine output destination
 	var outWriter io.Writer
-	var shouldClose bool
 
 	if useStdout {
 		outWriter = os.Stdout
@@ -94,7 +108,6 @@ func run() error {
 		}
 		defer outFile.Close()
 		outWriter = outFile
-		shouldClose = true
 	}
 
 	// Write output
@@ -103,14 +116,18 @@ func run() error {
 		return fmt.Errorf("failed to write output: %w", err)
 	}
 
-	// Only print success message to stderr if not using stdout (to avoid mixing output)
+	// Dropped cues are reported in both modes: stderr never corrupts a
+	// piped stdout transcript, and silence would hide data loss.
+	if len(warnings) > 0 {
+		fmt.Fprintf(os.Stderr, "%d cue lines dropped, see warnings above\n", len(warnings))
+	}
+
+	// The success message stays file-mode-only
 	if !useStdout {
 		fmt.Fprintf(os.Stderr, "Successfully converted %d cues to %d speaker blocks\n",
 			len(cues), len(blocks))
 		suggestInstallation()
 	}
-
-	_ = shouldClose // Suppress unused variable warning
 
 	return nil
 }
@@ -130,12 +147,15 @@ func printHelp() {
 	help := `vtt2txt - Convert WebVTT files to simplified text format
 
 USAGE:
-    vtt2txt <input.vtt> [output.txt]
+    vtt2txt <input.vtt|-> [output.txt|-]
 
 DESCRIPTION:
     Converts WebVTT subtitle files to readable text format.
     Removes metadata, combines consecutive speaker entries, and
     simplifies timestamps to HH:MM:SS format.
+
+    Use "-" as the input to read from stdin (output then defaults to
+    stdout) and "-" as the output to force stdout.
 
 OPTIONS:
     -h, --help       Show this help message
@@ -146,6 +166,9 @@ EXAMPLES:
     vtt2txt recording.vtt                   # Creates recording.txt
     vtt2txt recording.vtt | less            # Pipe to view
     vtt2txt recording.vtt | grep "Speaker"  # Pipe to search
+    cat recording.vtt | vtt2txt -           # Read stdin, write stdout
+    vtt2txt - transcript.txt < recording.vtt # Read stdin, write file
+    vtt2txt recording.vtt -                 # Force output to stdout
 
 INSTALLATION:
     sudo cp vtt2txt /usr/local/bin/
@@ -175,8 +198,8 @@ func suggestInstallation() {
 
 		// Don't suggest if already in a standard location
 		if strings.HasPrefix(execDir, "/usr/local/bin") ||
-		   strings.HasPrefix(execDir, "/usr/bin") ||
-		   strings.Contains(os.Getenv("PATH"), execDir) {
+			strings.HasPrefix(execDir, "/usr/bin") ||
+			strings.Contains(os.Getenv("PATH"), execDir) {
 			return
 		}
 

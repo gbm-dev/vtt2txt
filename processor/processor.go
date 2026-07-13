@@ -33,7 +33,7 @@ func (p *Processor) sortByTimestamp() []parser.Cue {
 	sorted := make([]parser.Cue, len(p.cues))
 	copy(sorted, p.cues)
 
-	sort.Slice(sorted, func(i, j int) bool {
+	sort.SliceStable(sorted, func(i, j int) bool {
 		return sorted[i].Start.ToMilliseconds() < sorted[j].Start.ToMilliseconds()
 	})
 

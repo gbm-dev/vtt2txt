@@ -5,26 +5,27 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"os"
 	"regexp"
 	"strings"
 )
 
 var (
-	// Matches: "00:00:03.768 --> 00:00:10.711"
-	timestampRegex = regexp.MustCompile(`^(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})$`)
+	// Matches: "00:00:03.768 --> 00:00:10.711" or hourless "00:03.768 --> 00:10.711"
+	timestampRegex = regexp.MustCompile(`^((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})$`)
 
-	// Matches UUID-style cue IDs to skip
-	cueIDRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/\d+-\d+$`)
+	// Matches a voice tag anywhere in the cue text, with optional class
+	// annotations: "<v Speaker Name>" or "<v.loud Speaker Name>"
+	voiceTagRegex = regexp.MustCompile(`<v(?:\.[^ \t>]*)?[ \t]+([^>]+)>`)
 
-	// Matches: "<v Speaker Name>text" or just the opening tag
-	speakerOpenRegex = regexp.MustCompile(`^<v\s+([^>]+)>(.*)$`)
+	// Matches any VTT inline tag: <c.yellow>, </c>, <00:00:03.000>, <v ...>, </v>
+	vttTagRegex = regexp.MustCompile(`<[^>]*>`)
 )
 
 // Parser handles VTT file parsing
 type Parser struct {
-	scanner *bufio.Scanner
-	lineNum int
+	scanner  *bufio.Scanner
+	lineNum  int
+	warnings []string
 }
 
 // NewParser creates a new VTT parser
@@ -35,10 +36,17 @@ func NewParser(r io.Reader) *Parser {
 	}
 }
 
+// Warnings returns per-line diagnostics for cue timing lines that could
+// not be parsed (and were therefore dropped) during the last Parse.
+func (p *Parser) Warnings() []string {
+	return p.warnings
+}
+
 // Parse reads and parses the entire VTT file
 func (p *Parser) Parse() ([]Cue, error) {
 	var cues []Cue
-	var warnings []string
+	// Warnings() reports only the last Parse; drop any earlier call's.
+	p.warnings = nil
 
 	// Skip WEBVTT header
 	if !p.nextLine() {
@@ -58,25 +66,20 @@ func (p *Parser) Parse() ([]Cue, error) {
 			continue
 		}
 
-		// Skip UUID-style cue identifiers
-		if cueIDRegex.MatchString(line) {
-			continue
-		}
-
-		// Check if this is a timestamp line
+		// Check if this is a timestamp line; anything else (cue
+		// identifiers, NOTE blocks, etc.) falls through and is skipped
 		if timestampRegex.MatchString(line) {
 			cue, err := p.parseCue(line)
 			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("Line %d: %v", p.lineNum, err))
+				p.warnings = append(p.warnings, fmt.Sprintf("Line %d: %v", p.lineNum, err))
 				continue
 			}
 			cues = append(cues, *cue)
+		} else if strings.Contains(line, "-->") {
+			// Looks like a cue timing line but doesn't parse: warn
+			// instead of silently dropping the cue.
+			p.warnings = append(p.warnings, fmt.Sprintf("Line %d: unparseable cue timing line: %s", p.lineNum, line))
 		}
-	}
-
-	// Print warnings to stderr
-	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, "Warning:", w)
 	}
 
 	if err := p.scanner.Err(); err != nil {
@@ -133,12 +136,14 @@ func (p *Parser) parseCue(timestampLine string) (*Cue, error) {
 
 	// Extract speaker and text
 	speaker, text := extractSpeakerAndText(textLines)
+
+	// Decode HTML entities (after tag stripping, so escaped brackets survive)
+	speaker = html.UnescapeString(speaker)
+	text = html.UnescapeString(text)
+
 	if speaker == "" {
 		speaker = "Unknown Speaker"
 	}
-
-	// Decode HTML entities
-	text = html.UnescapeString(text)
 
 	return &Cue{
 		Start:   start,
@@ -148,37 +153,17 @@ func (p *Parser) parseCue(timestampLine string) (*Cue, error) {
 	}, nil
 }
 
-// extractSpeakerAndText extracts speaker name from <v> tags and returns cleaned text
+// extractSpeakerAndText takes the speaker from the first voice tag found
+// anywhere in the cue and strips all VTT inline tags from the text.
+// Neither value is HTML-unescaped here: stripping must happen before
+// unescaping so literal &lt;...&gt; content survives.
 func extractSpeakerAndText(lines []string) (speaker, text string) {
-	if len(lines) == 0 {
-		return "", ""
-	}
-
-	// Join all lines into one string
 	fullText := strings.Join(lines, " ")
 
-	// Look for <v Speaker>text</v> pattern
-	matches := speakerOpenRegex.FindStringSubmatch(lines[0])
-	if len(matches) < 3 {
-		// No speaker tag found
-		return "", fullText
+	if matches := voiceTagRegex.FindStringSubmatch(fullText); matches != nil {
+		speaker = strings.TrimSpace(matches[1])
 	}
 
-	speaker = strings.TrimSpace(matches[1])
-
-	// Get text after speaker tag
-	textStart := matches[2]
-	if len(lines) > 1 {
-		// Multiline: join with the rest
-		fullText = textStart + " " + strings.Join(lines[1:], " ")
-	} else {
-		fullText = textStart
-	}
-
-	// Remove closing </v> tag
-	fullText = strings.TrimSpace(fullText)
-	fullText = strings.TrimSuffix(fullText, "</v>")
-	fullText = strings.TrimSpace(fullText)
-
-	return speaker, fullText
+	text = strings.TrimSpace(vttTagRegex.ReplaceAllString(fullText, ""))
+	return speaker, text
 }
